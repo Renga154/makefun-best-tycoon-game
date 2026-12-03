@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SALTMARK building artboard</title>
+<style>
+  body { margin: 0; background: #1a1f29; color: #dfe6ee; font: 12px sans-serif; }
+  canvas { display: block; }
+  #thumb { width: 768px; height: 432px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<canvas id="board"></canvas>
+<canvas id="thumb" width="1280" height="720"></canvas>
+<script type="module">
+import { drawBuilding, drawBuildingIcon } from '../game/src/render/buildings.js';
+
+const TYPES = ['net', 'bed', 'pan', 'pier', 'stall', 'bar', 'smoke', 'chowder', 'ice', 'inn', 'light'];
+const params = new URLSearchParams(location.search);
+const T = parseFloat(params.get('t') || '0.6');
+
+// columns: [label, building overrides, opts overrides, night background]
+const COLS = [
+  ['L1', { level: 1 }, {}],
+  ['L2', { level: 2 }, {}],
+  ['L3', { level: 3 }, {}],
+  ['L2 stilts', { level: 2, stilts: true }, {}],
+  ['dmg .45', { level: 1, condition: 0.45 }, {}],
+  ['dmg .2 L3', { level: 3, condition: 0.2 }, {}],
+  ['work L1', { level: 1, working: true }, {}],
+  ['work L3', { level: 3, working: true }, {}],
+  ['night work', { level: 2, working: true }, { night: 0.8 }],
+  ['night idle', { level: 3 }, { night: 0.8 }],
+  ['selected', { level: 2, working: true }, { selected: true }],
+  ['ghost', { level: 1 }, { ghost: true }],
+];
+
+const CELL_W = 104, CELL_H = 128, LABEL_W = 70, TOP = 24, ICON_ROW = 70;
+const board = document.getElementById('board');
+board.width = LABEL_W + COLS.length * CELL_W + 10;
+board.height = TOP + TYPES.length * CELL_H + ICON_ROW + 10;
+const ctx = board.getContext('2d');
+
+function sand(c, x, y, w, h, night) {
+  c.fillStyle = night ? '#2a3448' : '#9fb6c4';
+  c.fillRect(x, y, w, h - 22);
+  c.fillStyle = night ? '#4a4638' : '#d9c39a';
+  c.fillRect(x, y + h - 22, w, 22);
+  c.fillStyle = night ? '#3a3830' : '#bfa679';
+  c.fillRect(x, y + h - 22, w, 3);
+}
+
+ctx.fillStyle = '#1a1f29';
+ctx.fillRect(0, 0, board.width, board.height);
+ctx.fillStyle = '#dfe6ee';
+ctx.font = '12px sans-serif';
+COLS.forEach(([label], i) => ctx.fillText(label, LABEL_W + i * CELL_W + 6, 16));
+TYPES.forEach((type, r) => {
+  const y0 = TOP + r * CELL_H;
+  ctx.fillStyle = '#dfe6ee';
+  ctx.fillText(type, 8, y0 + CELL_H / 2);
+  COLS.forEach(([, bo, oo], c) => {
+    const x0 = LABEL_W + c * CELL_W;
+    const night = (oo.night || 0) > 0.3;
+    sand(ctx, x0, y0, CELL_W - 4, CELL_H - 4, night);
+    const b = { type, level: 1, stilts: false, condition: 1, working: false, water: 'dry', store: 70, ...bo };
+    drawBuilding(ctx, b, x0, y0 + CELL_H - 26, { t: T, night: 0, ...oo });
+  });
+});
+// icon row
+const iy = TOP + TYPES.length * CELL_H + ICON_ROW / 2;
+TYPES.forEach((type, i) => {
+  const cx = LABEL_W + 40 + i * 70;
+  ctx.fillStyle = '#2c3442';
+  ctx.fillRect(cx - 28, iy - 28, 56, 56);
+  drawBuildingIcon(ctx, type, cx, iy, 40);
+});
+ctx.fillStyle = '#dfe6ee';
+ctx.fillText('icons 40', 8, iy);
+if (ctx.globalAlpha !== 1) console.error('globalAlpha leaked', ctx.globalAlpha);
+
+// thumbnail: three terraces of eight slots at game scale, shown at 768 px wide
+const tc = document.getElementById('thumb').getContext('2d');
+tc.fillStyle = '#8fb0c2';
+tc.fillRect(0, 0, 1280, 720);
+const rows = [
+  ['net', 'bed', 'pan', 'pier', 'net', 'bed', 'pan', 'pier'],
+  ['stall', 'bar', 'smoke', 'chowder', 'ice', 'stall', 'bar', 'smoke'],
+  ['inn', 'light', 'chowder', 'inn', 'ice', 'light', 'stall', 'chowder'],
+];
+rows.forEach((row, r) => {
+  const ground = 640 - r * 190;
+  tc.fillStyle = '#d6bf93';
+  tc.fillRect(0, ground, 1280, 40);
+  tc.fillStyle = '#a38d68';
+  tc.fillRect(0, ground + 40, 1280, 18);
+  row.forEach((type, c) => {
+    drawBuilding(tc, { type, level: 1 + ((c + r) % 3), stilts: r === 1 && c === 4, condition: c === 5 ? 0.4 : 1,
+      working: c % 2 === 0, water: 'dry', store: 30 + c * 8 }, 38 + c * 100 + 120, ground, { t: T, night: 0, selected: r === 1 && c === 2 });
+  });
+});
+document.title = 'ready';
+</script>
+</body>
+</html>
